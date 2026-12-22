@@ -23,7 +23,7 @@ button.p{background:var(--acc);color:var(--on);border-color:var(--acc)}
 small{color:var(--mut)}
 .over{color:var(--hot);font-weight:700}
 nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
-nav button{flex:1;border:0;border-radius:0;padding:14px 2px;font-size:.8rem}
+nav button{flex:1;border:0;border-radius:0;padding:14px 0;font-size:.7rem}
 nav button.on{background:var(--acc);color:var(--on)}
 svg{width:100%;height:auto;display:block}
 svg text{fill:var(--mut);font-size:11px}
@@ -39,7 +39,7 @@ const add=(s,n)=>{const d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return i
 const sum=(a,f)=>a.reduce((t,x)=>t+(f(x)||0),0),avg=a=>{a=a.filter(v=>v!=null);return a.length?sum(a,v=>v)/a.length:null},r=(v,n=0)=>v==null?'–':v.toFixed(n);
 const SPORTS={'Running outdoor':'Running','Running treadmill':'Running','Cycling racebike':'Cycling','Cycling gravel':'Cycling','Cycling indoor':'Cycling','Speed pedelec':'Cycling','Swimming indoor':'Swimming','Swimming outdoor':'Swimming','Walking':'Walking','Strength':'Strength'};
 const COL={Running:'#d1495b',Cycling:'#2a9d8f',Swimming:'#3a7bd5',Walking:'#e9a23b',Strength:'#8e6cc0'};
-let S={foods:[],days:{},backup:null},db,date=iso(new Date()),tab='Day',range=28,from=add(date,-27),to=date,pick='Cycling',editS=null,editF=null;
+let S={foods:[],days:{},backup:null},db,date=iso(new Date()),tab='Today',range=28,from=add(date,-27),to=date,pick='Cycling',editS=null,editF=null;
 const day=d=>S.days[d]||{log:[],sport:[]};
 const mut=()=>S.days[date]||(S.days[date]={log:[],sport:[]});
 function save(){const t=db.transaction('k','readwrite');t.objectStore('k').put(S,'s');t.onabort=()=>alert('Saving failed. Export a backup now.')}
@@ -111,12 +111,33 @@ function progView(){const end=range?iso(new Date()):to,start=range?add(end,1-ran
  :rec('Training readiness','tr','#2a9d8f')+rec('HRV (ms)','hrv','#3a7bd5')+rec('Resting HR','rhr','#d1495b')+rec('Sleep score','ss','#8e6cc0')+rec('Sleep (hours)','sd','#8e6cc0')+chart('Soreness and fatigue (1–5)',lab,[S1('Soreness','#e9a23b',d=>day(d).sore),S1('Fatigue','#d1495b',d=>day(d).fat)])+rec('Steps','steps','#2a9d8f')+
    chart('Illness / injury (share of days)',lab,[S1('Flagged','#d1495b',d=>S.days[d]?+(!!day(d).ill&&day(d).ill!='None'):null,1)]))}
 
+const GR='#2a9d5c',AM='#e9a23b',RD='#d1495b';
+let tdate=iso(new Date());
+function todayView(){const d=day(tdate),t=target(tdate),x=(t-2000)/4,now=new Date(),open=tdate>iso(now)||(tdate==iso(now)&&now.getHours()<20);
+ const upper=(v,g)=>v<=g?GR:v<=g*1.1?AM:RD,lower=(v,g)=>v>=g?GR:open?'var(--acc)':v>=g*.75?AM:RD;
+ const k=eaten(tdate,'k'),arc=(p,c,dash='')=>`<circle cx="60" cy="60" r="50" fill="none" stroke="${c}" stroke-width="12" pathLength="100" ${dash} transform="rotate(-90 60 60)"/>`;
+ const ring=`<svg viewBox="0 0 120 120" style="max-width:220px;margin:auto" role="img" aria-label="Calories">${arc(0,'var(--line)')}${k?arc(0,upper(k,t),`stroke-dasharray="${Math.min(100,k/t*100)} 100"`):''}<text x="60" y="62" text-anchor="middle" style="font-size:24px;fill:var(--ink)">${r(k)}</text><text x="60" y="78" text-anchor="middle">/ ${r(t)} kcal</text></svg>`;
+ const bar=(l,key,goal,green,low)=>{const v=eaten(tdate,key),c=v==null?'':low?lower(v,green):upper(v,goal);
+  return `<div style="margin-top:10px"><div class="r" style="justify-content:space-between"><span>${l}</span><small>${r(v)} / ${r(goal)} g${v==null?'':v>goal?`, ${r(v-goal)} over`:`, ${r(goal-v)} left`}</small></div><div style="height:12px;background:var(--line);border-radius:6px;overflow:hidden"><div style="height:100%;width:${Math.min(100,(v||0)/goal*100)}%;background:${c}"></div></div></div>`};
+ const wt=wTarget(tdate),diff=d.w!=null&&wt!=null?d.w-wt:null;
+ const last=[...Array(14)].map((_,i)=>add(tdate,i-13));
+ const cmp=(l,key,u)=>{const a=avg([...Array(28)].map((_,i)=>day(add(tdate,-i-1))[key])),v=d[key];
+  return `<div class="li"><span>${l}</span><b>${v??'–'} ${u}</b><small>avg ${r(a,key=='sd'?1:0)}${v!=null&&a!=null?` (${v-a>=0?'+':''}${r(v-a,key=='sd'?1:0)})`:''}</small></div>`};
+ const hs=hours(tdate);
+ return `<section class="r"><button data-a="tprev" aria-label="Previous day">‹</button><input type="date" id="tdate" value="${tdate}"><button data-a="tnext" aria-label="Next day">›</button></section>
+<section><h2>Calories</h2>${ring}<p style="text-align:center;margin:4px">${k==null?'–':k>t?r(k-t)+' kcal over':r(t-k)+' kcal remaining'}${t>2000?`<br><small>Includes +${r(t-2000)} for sport</small>`:''}</p></section>
+<section><h2>Macros</h2>${bar('Protein','p',130,100,1)}${bar('Carbs','c',210+x)}${bar('Fat','f',65)}${bar('Fibre','fi',30,30,1)}</section>
+<section><h2>Weight</h2><div class="li"><span>Actual</span><b>${r(d.w,1)} kg</b></div><div class="li"><span>Target</span><b>${r(wt,1)} kg</b></div><div class="li"><span>Difference</span><b style="color:${diff==null?'':diff<=0?GR:RD}">${diff>0?'+':''}${r(diff,1)} kg</b></div></section>
+${chart('Weight, 14 days',last.map(s=>s.slice(5)),[{name:'Actual',c:'#3a7bd5',v:last.map(s=>day(s).w??null)},{name:'Target',c:RD,v:last.map(wTarget)}])}
+<section><h2>Readiness</h2><svg viewBox="0 0 120 70" style="max-width:220px;margin:auto" role="img" aria-label="Training readiness"><path d="M10 60A50 50 0 0 1 110 60" fill="none" stroke="var(--line)" stroke-width="12"/>${d.tr?`<path d="M10 60A50 50 0 0 1 110 60" fill="none" stroke="#3a7bd5" stroke-width="12" pathLength="100" stroke-dasharray="${Math.min(100,d.tr)} 100"/>`:''}<text x="60" y="60" text-anchor="middle" style="font-size:24px;fill:var(--ink)">${d.tr??'–'}</text></svg>${cmp('Sleep score','ss','')}${cmp('Sleep','sd','h')}${cmp('HRV','hrv','ms')}${cmp('Resting HR','rhr','bpm')}</section>
+<section><h2>Activity</h2><div class="li"><span>Total</span><b>${hs?hs.toFixed(1)+' h':'–'}</b></div><div style="display:flex;height:16px;background:var(--line);border-radius:6px;overflow:hidden">${d.sport.map(s=>`<div style="width:${s.min/(hs*60)*100}%;background:${COL[SPORTS[s.t]]}"></div>`).join('')}</div>${d.sport.map(s=>`<div class="li"><i style="width:10px;height:10px;background:${COL[SPORTS[s.t]]}"></i><span>${s.t}</span><small>${s.min} min, ${s.kcal??'–'} kcal</small></div>`).join('')}<div class="li"><span>Steps</span><b>${d.steps??'–'}</b></div></section>`}
+
 function fields(){const st=$('#st');if(!st)return;const g=SPORTS[st.value];document.querySelectorAll('[data-f]').forEach(e=>{const k=e.dataset.f;e.hidden=(g=='Strength'&&['km','hr'].includes(k))||(g!='Cycling'&&['ap','np'].includes(k))})}
-function draw(){$('#app').innerHTML=tab=='Day'?dayView():tab=='Foods'?foodView():progView();fields();
- $('#nav').innerHTML=['Day','Foods','Body','Food','Training','Recovery'].map(t=>`<button data-t="${t}" class="${t==tab?'on':''}">${t=='Food'?'Intake':t}</button>`).join('')}
+function draw(){$('#app').innerHTML=tab=='Today'?todayView():tab=='Day'?dayView():tab=='Foods'?foodView():progView();fields();
+ $('#nav').innerHTML=['Today','Day','Foods','Body','Food','Training','Recovery'].map(t=>`<button data-t="${t}" class="${t==tab?'on':''}">${t=='Food'?'Intake':t}</button>`).join('')}
 const go=d=>{date=d;editS=null;draw()};
 
-const A={prev:()=>go(add(date,-1)),next:()=>go(add(date,1)),
+const A={tprev:()=>{tdate=add(tdate,-1);draw()},tnext:()=>{tdate=add(tdate,1);draw()},prev:()=>go(add(date,-1)),next:()=>go(add(date,1)),
 eat(){const f=S.foods.find(f=>f.n.toLowerCase()==$('#food').value.trim().toLowerCase()),m=num($('#mult').value);if(!f||!(m>0))return alert('Pick a saved food and enter a multiplier above 0.');mut().log.push({...f,m});save();draw()},
 delL(i){mut().log.splice(i,1);save();draw()},
 sport(){const s={t:$('#st').value};SF.forEach(([k])=>{const e=$('#s_'+k),v=num(e.value);if(!e.closest('[data-f]').hidden&&v!=null)s[k]=v});if(!(s.min>0))return alert('Enter the duration in minutes.');const a=mut().sport;editS==null?a.push(s):a[editS]=s;editS=null;save();draw()},
@@ -128,7 +149,7 @@ export(){S.backup=iso(new Date());save();const a=document.createElement('a');a.h
 onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.t){tab=b.dataset.t;editS=editF=null;draw();scrollTo(0,0)}else A[b.dataset.a]?.(b.dataset.i==null?undefined:+b.dataset.i)};
 oninput=e=>{const id=e.target.id;if(!id.startsWith('d_'))return;const k=id.slice(2);mut()[k]=k=='ill'?e.target.value:num(e.target.value);save()};
 onchange=async e=>{const{id,value}=e.target;
- if(id=='date'&&value)go(value);if(id=='st')fields();
+ if(id=='tdate'&&value){tdate=value;draw()}if(id=='date'&&value)go(value);if(id=='st')fields();
  if(id=='rng'){range=+value;draw()}if(id=='from'){from=value;draw()}if(id=='to'){to=value;draw()}if(id=='pick'){pick=value;draw()}
  if(id=='imp'){try{const d=JSON.parse(await e.target.files[0].text());if(!Array.isArray(d.foods)||!d.days)throw 0;if(confirm('Replace all data on this phone with this backup?')){S=d;save();draw()}}catch{alert('This is not a tracker backup file.')}}};
 
